@@ -29,10 +29,79 @@ def apply_regex_rename(filename, pattern_str):
         return filename
     return result
 
+TMDB_MARKDOWN_LINK_REGEX = re.compile(r"\[+[^\]]*\]+\([^)]*\)")
+TMDB_URL_REGEX = re.compile(r"https?://\S+", re.IGNORECASE)
+TMDB_TG_LINK_REGEX = re.compile(r"\b(?:t|telegram)\.me/\S+", re.IGNORECASE)
+TMDB_TG_USER_REGEX = re.compile(r"@\w+", re.IGNORECASE)
+TMDB_EXT_REGEX = re.compile(r"\.(mkv|mp4|avi|mov|flv|webm|ts|m4v|wmv|iso|rar|zip|7z)\s*$", re.IGNORECASE)
+
+TMDB_DOMAIN_REGEX = re.compile(
+    r"\b(?:https?://)?(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|net|org|xyz|me|in|to|co|cc|info|tv|link|app|online|site|club|work|icu|top|vip|pro|sbs|io|dev|moe|ai|gg|sh|buzz|live|store|fun|space|tech|stream|watch|ws|biz|asia|cx|is|gd|bz|li|pub|rocks|zone|world|page|bio|uno|lat|win|bid|tube|click|rest|wiki|mobi|name)\b",
+    re.IGNORECASE,
+)
+TMDB_WWW_REGEX = re.compile(r"\bwww\S*", re.IGNORECASE)
+TMDB_CRC_REGEX = re.compile(r"\[[0-9a-f]{8}\]", re.IGNORECASE)
+TMDB_ANIME_EP_REGEX = re.compile(r"(?:^|[\s._-])-(?:[\s._-])*0*(\d{1,4})(?:v\d+)?(?:[\s._-]|$)", re.IGNORECASE)
+TMDB_CLEAN_DELIM = re.compile(r"[-_.]")
+TMDB_SPACES_REGEX = re.compile(r"\s+")
+TMDB_YEAR_REGEX = re.compile(r"\b(19\d{2}|20\d{2})\b")
+
+TMDB_SEASON_SXX_EXX = re.compile(r"(?:^|[^\w])s0*(\d{1,2})[\s._-]*e0*(\d{1,4})(?:[^\w]|$)", re.IGNORECASE)
+TMDB_SEASON_WORD = re.compile(r"\bseason\s*0*(\d{1,2})\b", re.IGNORECASE)
+TMDB_SEASON_SIMPLE = re.compile(r"(?:^|[^\w])s0*(\d{1,2})(?:[^\w]|$)", re.IGNORECASE)
+TMDB_EPISODE_REGEX = re.compile(r"(?:^|[^\w])(?:e\d{1,4}|ep\s*\d{1,4}|episode\s*\d{1,4})(?:[^\w]|$)", re.IGNORECASE)
+
+TMDB_LEADING_TAG = re.compile(r"^\s*(\[[^\]]+\]|\([^)]+\))\s*")
+
+TMDB_TAG_STRIP_REGEX = re.compile(
+    r"\b(?:"
+    r"2160p|1440p|1080p|1080i|720p|576p|480p|360p|240p|4k|8k|uhd|fhd|hd|sd|"
+    r"web-?dl|web-?rip|bluray|blu-ray|bdrip|brrip|dvdrip|dvd|hdtv|hdrip|remux|camrip|telesync|"
+    r"x264|x265|h264|h265|hevc|avc|xvid|divx|av1|10bit|8bit|10-bit|8-bit|"
+    r"hdr10\+|hdr10|hdr|dovi|dv|"
+    r"aac(?:\d\.\d)?|ac3|eac3|dts(?:-hd)?|truehd|ddp(?:\d\.\d)?|dd(?:\d\.\d)?|atmos|mp3|flac|opus|"
+    r"dual(?:\s*audio)?|multi(?:\s*audio|\s*sub)?|multi|dual|"
+    r"hindi|english|tamil|telugu|malayalam|kannada|bengali|marathi|gujarati|punjabi|japanese|korean|"
+    r"sub|dub|subbed|dubbed|esub|esubs|softsub|hardsub|"
+    r"repack|proper|uncensored|censored|batch|v[1-4]"
+    r")\b",
+    re.IGNORECASE,
+)
+TMDB_BRACKET_REGEX = re.compile(r"[\[\](){}]")
+
 def _final_clean(title):
-    title = re.sub(r"[\[\](){}]", "", title)
-    title = re.sub(r"\s+", " ", title).strip()
-    return title
+    title = TMDB_BRACKET_REGEX.sub("", title)
+    title = TMDB_CLEAN_DELIM.sub(" ", title)
+    title = TMDB_SPACES_REGEX.sub(" ", title)
+    return title.strip()
+
+def _clean_text_part(s):
+    s = TMDB_MARKDOWN_LINK_REGEX.sub(" ", s)
+    s = TMDB_URL_REGEX.sub(" ", s)
+    s = TMDB_TG_LINK_REGEX.sub(" ", s)
+    s = TMDB_TG_USER_REGEX.sub(" ", s)
+    s = TMDB_DOMAIN_REGEX.sub(" ", s)
+    s = TMDB_WWW_REGEX.sub(" ", s)
+    s = TMDB_CRC_REGEX.sub(" ", s)
+    s = TMDB_TAG_STRIP_REGEX.sub(" ", s)
+    s = TMDB_ANIME_EP_REGEX.sub(" ", s)
+    s = TMDB_BRACKET_REGEX.sub(" ", s)
+    s = TMDB_CLEAN_DELIM.sub(" ", s)
+    s = TMDB_TAG_STRIP_REGEX.sub(" ", s)
+    s = TMDB_SPACES_REGEX.sub(" ", s)
+    return s.strip()
+
+def _extract_year(t):
+    all_years = list(TMDB_YEAR_REGEX.finditer(t))
+    if all_years:
+        last_year_match = all_years[-1]
+        year = last_year_match.group(0)
+        if last_year_match.start() <= 1:
+            t = t[last_year_match.end():].strip()
+        else:
+            t = t[: last_year_match.start()].strip()
+        return t, year
+    return t, None
 
 def format_clean_poster_title(raw_title, rename_regex=None):
     from urllib.parse import unquote
@@ -44,98 +113,85 @@ def format_clean_poster_title(raw_title, rename_regex=None):
         except Exception as e:
             LOGGER.warning(f"Failed to apply regex clean to TMDb title: {e}")
 
-    title = re.sub(r"https?://\S+", " ", raw_title)
-    title = re.sub(r"\bt\.me/\S+", " ", title, flags=re.IGNORECASE)
-    title = re.sub(r"\btelegram\.me/\S+", " ", title, flags=re.IGNORECASE)
-    title = re.sub(r"[\[\](){}]", " ", title)
-    title = re.sub(r"\.\w{2,4}$", "", title)
-    title = re.sub(r"\b(www\.)?\w+\.(com|net|org|xyz|me|in|to|co|cc|info|tv|link|app|online|site|club|work|icu|top|vip|pro)\b", " ", title, flags=re.IGNORECASE)
-    title = re.sub(r"\bwww\S*", " ", title, flags=re.IGNORECASE)
-    title = re.sub(r"[-_.]", " ", title)
-    title = re.sub(r"\s+", " ", title).strip()
-    
-    try:
-        import PTN
-        parsed = PTN.parse(title)
-        
-        ptn_title = parsed.get("title")
-        if ptn_title:
-            if type(ptn_title) == list:
-                ptn_title = ptn_title[0]
-            title = ptn_title
+    t = raw_title
+
+    # 1. Strip file extension first
+    t = TMDB_EXT_REGEX.sub("", t)
+
+    # 2. Strip markdown links early: [[site.com](url)] or [text](url)
+    t = TMDB_MARKDOWN_LINK_REGEX.sub(" ", t)
+
+    # 3. Strip raw URLs, Telegram links, Telegram @mentions, CRC hashes, and domains
+    t = TMDB_URL_REGEX.sub(" ", t)
+    t = TMDB_TG_LINK_REGEX.sub(" ", t)
+    t = TMDB_TG_USER_REGEX.sub(" ", t)
+    t = TMDB_DOMAIN_REGEX.sub(" ", t)
+    t = TMDB_WWW_REGEX.sub(" ", t)
+    t = TMDB_CRC_REGEX.sub(" ", t)
+
+    # 4. Strip leading bracket tags repeatedly if they are NOT season/episode
+    while True:
+        m = TMDB_LEADING_TAG.match(t)
+        if not m:
+            break
+        tag_content = m.group(1)
+        if (
+            TMDB_SEASON_SXX_EXX.search(tag_content)
+            or TMDB_SEASON_WORD.search(tag_content)
+            or TMDB_EPISODE_REGEX.search(tag_content)
+        ):
+            break
+        t = t[m.end():].strip()
+
+    # 5. Look for Season SxxExx
+    match = TMDB_SEASON_SXX_EXX.search(t)
+    if match:
+        season = f"Season {int(match.group(1))}"
+        before = _clean_text_part(t[: match.start()])
+        after = _clean_text_part(t[match.end():])
+
+        if before and not after:
+            title = before
+        elif not before and after:
+            title = after
+        elif before and after:
+            title = before
         else:
-            # If PTN fails to extract a title (e.g., S01E01 is at the very beginning)
-            # Manually strip the identified tags (like 1080p) from the raw title
-            for key in ["resolution", "codec", "quality", "audio", "container", "website", "group"]:
-                val = parsed.get(key)
-                if val and isinstance(val, str):
-                    title = re.sub(rf"\b{re.escape(val)}\b", " ", title, flags=re.IGNORECASE)
+            title = t
+        title, year = _extract_year(title)
+        return _final_clean(title), season, year
 
-        ptn_season = parsed.get("season")
-        if type(ptn_season) == list:
-            ptn_season = ptn_season[0]
-            
-        ptn_year = parsed.get("year")
-        if type(ptn_year) == list:
-            ptn_year = ptn_year[0]
-            
-    except Exception as e:
-        LOGGER.warning(f"PTN parsing failed: {e}")
-        ptn_season = None
-        ptn_year = None
+    # 6. Look for "Season X"
+    match = TMDB_SEASON_WORD.search(t)
+    if match:
+        season = f"Season {int(match.group(1))}"
+        before = _clean_text_part(t[: match.start()])
+        after = _clean_text_part(t[match.end():])
+        title = before if before else after
+        title, year = _extract_year(title)
+        return _final_clean(title), season, year
 
-    season = None
-    year = None
+    # 7. Look for simple "S01"
+    match = TMDB_SEASON_SIMPLE.search(t)
+    if match:
+        season = f"Season {int(match.group(1))}"
+        before = _clean_text_part(t[: match.start()])
+        after = _clean_text_part(t[match.end():])
+        title = before if before else after
+        title, year = _extract_year(title)
+        return _final_clean(title), season, year
 
-    sxx_exx = re.search(r"(?<!\w)S0*(\d{1,2})E\d{1,2}(?!\w)", title, re.IGNORECASE)
-    if sxx_exx:
-        season = f"Season {int(sxx_exx.group(1))}"
-        if sxx_exx.start() <= 1:
-            title = title[sxx_exx.end():].strip()
-        else:
-            title = title[: sxx_exx.start()].strip()
-        return _final_clean(title), season, None
+    # 8. Check for Episode regex (e.g. E01, Ep 01)
+    match = TMDB_EPISODE_REGEX.search(t)
+    if match:
+        before = _clean_text_part(t[: match.start()])
+        after = _clean_text_part(t[match.end():])
+        t = before if before else after
+    else:
+        t = _clean_text_part(t)
 
-    season_match = re.search(r"\bSeason\s+(\d{1,2})\b", title, re.IGNORECASE)
-    if season_match:
-        season = f"Season {int(season_match.group(1))}"
-        if season_match.start() <= 1:
-            title = title[season_match.end():].strip()
-        else:
-            title = title[: season_match.start()].strip()
-        return _final_clean(title), season, None
-
-    s_simple = re.search(r"(?<!\w)S0*(\d{1,2})(?!\w)", title, re.IGNORECASE)
-    if s_simple:
-        season = f"Season {int(s_simple.group(1))}"
-        if s_simple.start() <= 1:
-            title = title[s_simple.end():].strip()
-        else:
-            title = title[: s_simple.start()].strip()
-        return _final_clean(title), season, None
-
-    ep_match = re.search(
-        r"(?<!\w)(E\d{1,4}|EP\s*\d{1,4}|EPISODE\s*\d{1,4})(?!\w)",
-        title,
-        re.IGNORECASE,
-    )
-    if ep_match:
-        if ep_match.start() <= 1:
-            title = title[ep_match.end():].strip()
-        else:
-            title = title[: ep_match.start()].strip()
-
-    all_years = list(re.finditer(r"\b(19|20)\d{2}\b", title))
-    if all_years:
-        last_year_match = all_years[-1]
-        year = last_year_match.group(0)
-        if last_year_match.start() <= 1:
-            title = title[last_year_match.end():].strip()
-        else:
-            title = title[: last_year_match.start()].strip()
-        return _final_clean(title), (season or (f"Season {ptn_season}" if ptn_season else None)), (year or ptn_year)
-
-    return _final_clean(title), (season or (f"Season {ptn_season}" if ptn_season else None)), (year or ptn_year)
+    t, year = _extract_year(t)
+    return _final_clean(t), None, year
 
 async def get_tmdb_poster_link(title, year=None, as_doc=False):
     access_token = config_dict.get("TMDB_ACCESS_TOKEN", "").strip()
@@ -169,6 +225,12 @@ async def get_tmdb_poster_link(title, year=None, as_doc=False):
                     if resp.status_code == 200:
                         data = resp.json()
                         results = data.get("results", [])
+                        if not results and year and "year" in params:
+                            del params["year"]
+                            retry_resp = await client.get(search_url, params=params, headers=headers)
+                            if retry_resp.status_code == 200:
+                                data = retry_resp.json()
+                                results = data.get("results", [])
                         if not results:
                             LOGGER.info(f"No TMDb results for '{title}'")
                             return None

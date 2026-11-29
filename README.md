@@ -32,12 +32,12 @@
 
 <!-- SPEEDTEST_START -->
 ### ⚡ Telegram Speed Benchmark (1.91 GB)
-*Bot DC: **DC1** | Owner DC: **DC1** | GitHub Action Server: **United States (Quincy)** | Updated: 2026-11-22 03:50:04 UTC*
+*Bot DC: **DC1** | Owner DC: **DC1** | GitHub Action Server: **United States (Des Moines)** | Updated: 2026-11-29 04:18:59 UTC*
 
 | Benchmark | Avg Speed | Peak Speed |
 |---|---|---|
-| ⬇️ Telegram Download (1.91 GB) | 14.64 MB/S | 19.17 MB/S |
-| ⬆️ Telegram Upload (1.91 GB) | 14.21 MB/S | 35.44 MB/S |
+| ⬇️ Telegram Download (1.91 GB) | 14.91 MB/S | 15.00 MB/S |
+| ⬆️ Telegram Upload (1.91 GB) | 15.79 MB/S | 52.16 MB/S |
 <!-- SPEEDTEST_END -->
 
 ## Features
